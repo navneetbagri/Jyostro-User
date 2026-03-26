@@ -1,9 +1,12 @@
 # OSX
-#
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
 
 # Xcode
-#
 build/
 *.pbxuser
 !default.pbxuser
@@ -20,11 +23,17 @@ DerivedData
 *.hmap
 *.ipa
 *.xcuserstate
+*.xcworkspace
+!ios/*.xcworkspace
 **/.xcode.env.local
+ios/Pods/
+ios/Podfile.lock
+ios/build/
 
-# Android/IntelliJ
-#
-build/
+# Android / IntelliJ
+android/app/build/
+android/build/
+android/.gradle/
 .idea
 .gradle
 local.properties
@@ -34,37 +43,51 @@ local.properties
 *.keystore
 !debug.keystore
 .kotlin/
+android/app/release/
 
-# node.js
-#
+# Node
 node_modules/
-npm-debug.log
+npm-debug.log*
 yarn-error.log
+yarn-debug.log
+package-lock.json
 
-# fastlane
-#
-# It is recommended to not store the screenshots in the git repo. Instead, use fastlane to re-generate the
-# screenshots whenever they are needed.
-# For more information about the recommended setup visit:
-# https://docs.fastlane.tools/best-practices/source-control/
+# Metro
+.metro-health-check*
+metro-cache/
 
+# Bundle artifacts
+*.jsbundle
+*.bundle
+
+# Fastlane
 **/fastlane/report.xml
 **/fastlane/Preview.html
 **/fastlane/screenshots
 **/fastlane/test_output
 
-# Bundle artifact
-*.jsbundle
-
 # Ruby / CocoaPods
-**/Pods/
 /vendor/bundle/
+.bundle/
+Gemfile.lock
 
-# Temporary files created by Metro to check the health of the file watcher
-.metro-health-check*
-
-# testing
+# Testing
 /coverage
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Editor
+.vscode/
+.cursor/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
 
 # Yarn
 .yarn/*
@@ -73,3 +96,7 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Temporary
+tmp/
+temp/
