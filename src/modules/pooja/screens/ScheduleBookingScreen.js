@@ -3,6 +3,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import CustomButton from '../../../components/CustomButton';
+import { SCREEN_NAMES } from '../../../constants';
 import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
 import { bookingTheme } from '../../../theme/bookingTheme';
@@ -26,6 +27,7 @@ const TIME_SLOTS = [
 ];
 
 const ScheduleBookingScreen = ({ route, navigation }) => {
+  const { serviceId } = route.params || {};
   const insets = useSafeAreaInsets();
 
   const today = useMemo(() => new Date(), []);
@@ -103,8 +105,12 @@ const ScheduleBookingScreen = ({ route, navigation }) => {
   const footerPad = Math.max(insets.bottom, hp(12));
 
   const onConfirm = useCallback(() => {
-    // TODO: wire to next step / API
-  }, []);
+    navigation.navigate(SCREEN_NAMES.poojaKitSelection, {
+      serviceId,
+      date: { year, month, day: selectedDay },
+      timeSlot: displayTime,
+    });
+  }, [navigation, serviceId, year, month, selectedDay, displayTime]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

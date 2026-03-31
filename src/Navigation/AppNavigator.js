@@ -12,6 +12,8 @@ import SelectAddressScreen from '../modules/pooja/screens/SelectAddressScreen';
 import AnusandhanLocationScreen from '../modules/pooja/screens/AnusandhanLocationScreen';
 import OnlinePoojaServiceScreen from '../modules/pooja/screens/OnlinePoojaServiceScreen';
 import ScheduleBookingScreen from '../modules/pooja/screens/ScheduleBookingScreen';
+import PoojaKitSelectionScreen from '../modules/pooja/screens/PoojaKitSelectionScreen';
+import CustomizeKitScreen from '../modules/pooja/screens/CustomizeKitScreen';
 import HistoryScreen from '../modules/account/screens/HistoryScreen';
 import PanditListScreen from '../modules/pandit/screens/PanditListScreen';
 import PanditDetailScreen from '../modules/pandit/screens/PanditDetailScreen';
@@ -79,6 +81,14 @@ const PoojaStack = () => (
     <Stack.Screen
       name={SCREEN_NAMES.scheduleBooking}
       component={ScheduleBookingScreen}
+    />
+    <Stack.Screen
+      name={SCREEN_NAMES.poojaKitSelection}
+      component={PoojaKitSelectionScreen}
+    />
+    <Stack.Screen
+      name={SCREEN_NAMES.customizeKit}
+      component={CustomizeKitScreen}
     />
   </Stack.Navigator>
 );

@@ -17,6 +17,8 @@ export const SCREEN_NAMES = {
   anusandhanLocation: 'AnusandhanLocation',
   onlinePoojaService: 'OnlinePoojaService',
   scheduleBooking: 'ScheduleBooking',
+  poojaKitSelection: 'PoojaKitSelection',
+  customizeKit: 'CustomizeKit',
 };
 
 /** Where the pooja will be performed — used on service detail → address flow */
