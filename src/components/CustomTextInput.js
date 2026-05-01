@@ -20,31 +20,64 @@ const CustomTextInput = ({
   keyboardType = 'default',
   secureTextEntry = false,
   maxLength,
-}) => (
-  <View style={styles.container}>
-    {label ? <Text style={styles.label}>{label}</Text> : null}
-    <TextInput
-      style={styles.input}
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      placeholderTextColor={colors.textSecondary}
-      keyboardType={keyboardType}
-      secureTextEntry={secureTextEntry}
-      maxLength={maxLength}
-    />
-  </View>
-);
+  variant = 'default',
+  editable = true,
+  dense = false,
+  ...restProps
+}) => {
+  const onDark = variant === 'onDarkPanel';
+  return (
+    <View style={[styles.container, dense && styles.containerDense]}>
+      {label ? (
+        <Text
+          style={[
+            styles.label,
+            onDark && styles.labelOnDark,
+            dense && styles.labelDense,
+          ]}
+        >
+          {label}
+        </Text>
+      ) : null}
+      <TextInput
+        style={[
+          styles.input,
+          onDark && styles.inputOnDark,
+          dense && styles.inputDense,
+        ]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={onDark ? colors.overlayWhite55 : colors.textSecondary}
+        keyboardType={keyboardType}
+        secureTextEntry={secureTextEntry}
+        maxLength={maxLength}
+        editable={editable}
+        {...restProps}
+      />
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
   container: {
     marginBottom: 16,
+  },
+  containerDense: {
+    marginBottom: 12,
   },
   label: {
     marginBottom: 6,
     color: colors.textPrimary,
     fontFamily: fonts.medium,
     fontSize: 14,
+  },
+  labelDense: {
+    marginBottom: 4,
+    fontSize: 13,
+  },
+  labelOnDark: {
+    color: colors.white,
   },
   input: {
     borderWidth: 1,
@@ -55,6 +88,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     color: colors.textPrimary,
     fontFamily: fonts.regular,
+  },
+  inputDense: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  inputOnDark: {
+    borderColor: colors.white,
+    backgroundColor: 'transparent',
+    color: colors.white,
   },
 });
 

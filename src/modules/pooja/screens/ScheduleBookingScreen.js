@@ -27,7 +27,8 @@ const TIME_SLOTS = [
 ];
 
 const ScheduleBookingScreen = ({ route, navigation }) => {
-  const { serviceId } = route.params || {};
+  const { serviceId, serviceData, flow, addressId, venueId, platform, phone, email } =
+    route.params || {};
   const insets = useSafeAreaInsets();
 
   const today = useMemo(() => new Date(), []);
@@ -107,10 +108,31 @@ const ScheduleBookingScreen = ({ route, navigation }) => {
   const onConfirm = useCallback(() => {
     navigation.navigate(SCREEN_NAMES.poojaKitSelection, {
       serviceId,
+      serviceData: serviceData || null,
       date: { year, month, day: selectedDay },
       timeSlot: displayTime,
+      flow,
+      addressId,
+      venueId,
+      platform,
+      phone,
+      email,
     });
-  }, [navigation, serviceId, year, month, selectedDay, displayTime]);
+  }, [
+    addressId,
+    displayTime,
+    email,
+    flow,
+    month,
+    navigation,
+    phone,
+    platform,
+    selectedDay,
+    serviceData,
+    serviceId,
+    venueId,
+    year,
+  ]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

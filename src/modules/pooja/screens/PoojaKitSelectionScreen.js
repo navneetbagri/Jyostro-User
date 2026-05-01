@@ -1,5 +1,14 @@
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -11,16 +20,28 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import CustomButton from '../../../components/CustomButton';
 import { SCREEN_NAMES } from '../../../constants';
+import endpoint from '../../../constants/endpoint';
+import { getRequest, postRequest, withPathParam } from '../../../Services/apiService';
 import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
 import { bookingTheme } from '../../../theme/bookingTheme';
 import { hp, wp, fp } from '../../../Utils/responsive';
-import { getPoojaById } from '../../../data/poojaServices';
-import { POOJA_KIT_ITEMS, KIT_COST } from '../../../data/poojaKitItems';
+import Assets from '../../../Utils/Assets';
 
 import TogglePills from '../components/TogglePills';
 import KitItemGrid from '../components/KitItemGrid';
 import CostBreakdown from '../components/CostBreakdown';
+import LookingForPanditModal from '../components/LookingForPanditModal';
+import {
+  apiModeFromFlow,
+  buildCreateBookingPayload,
+  formatBookingDateYmd,
+  isBookingDateInPast,
+  modeDisplayLabel,
+  normalizeBookingCreateResponse,
+  normalizePanditForUi,
+  resolveAddressIdForBooking,
+} from '../bookingApi';
 
 const INCLUDE_OPTIONS = [
   { id: 'yes', label: 'Yes' },
@@ -33,33 +54,282 @@ const KIT_TYPE_OPTIONS = [
 ];
 
 const PoojaKitSelectionScreen = ({ route, navigation }) => {
-  const { serviceId } = route.params || {};
+  const {
+    serviceId,
+    serviceData,
+    date,
+    timeSlot,
+    flow = 'premises',
+    addressId,
+    venueId,
+  } = route.params || {};
   const insets = useSafeAreaInsets();
 
-  const service = useMemo(() => getPoojaById(serviceId), [serviceId]);
+  const [service, setService] = useState(serviceData || null);
+  const [loadingService, setLoadingService] = useState(!serviceData);
 
   const [includeKit, setIncludeKit] = useState('yes');
   const [kitType, setKitType] = useState('inbuilt');
-  const [kitItems, setKitItems] = useState(POOJA_KIT_ITEMS);
+  const [kitItems, setKitItems] = useState([]);
+  const [loadingKits, setLoadingKits] = useState(false);
+  const [kitsError, setKitsError] = useState('');
+  /** Snapshot of kit rows from last successful GET_POOJA_KITS — used to reset Inbuilt view */
+  const originalKitItemsRef = useRef([]);
+  const [panditSheetVisible, setPanditSheetVisible] = useState(false);
+  const [panditSheetSubmitting, setPanditSheetSubmitting] = useState(false);
+  const [panditSheetError, setPanditSheetError] = useState('');
+
+  const bookingDateYmd = useMemo(() => formatBookingDateYmd(date), [date]);
+  const modeLabelForUi = useMemo(
+    () => modeDisplayLabel(apiModeFromFlow(flow)),
+    [flow],
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    const loadService = async () => {
+      if (serviceData) {
+        setService(serviceData);
+        setLoadingService(false);
+        return;
+      }
+      if (!serviceId) {
+        setService(null);
+        setLoadingService(false);
+        return;
+      }
+      setLoadingService(true);
+      try {
+        const response = await getRequest(`${endpoint.GET_POOJA_DETAILS}${serviceId}`);
+        if (mounted) {
+          setService(response?.data?.service || null);
+        }
+      } catch {
+        if (mounted) {
+          setService(null);
+        }
+      } finally {
+        if (mounted) {
+          setLoadingService(false);
+        }
+      }
+    };
+
+    loadService();
+    return () => {
+      mounted = false;
+    };
+  }, [serviceData, serviceId]);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadKits = async () => {
+      const targetServiceId = service?.id || serviceId;
+      if (!targetServiceId) {
+        originalKitItemsRef.current = [];
+        setKitItems([]);
+        return;
+      }
+      setLoadingKits(true);
+      setKitsError('');
+      try {
+        const response = await getRequest(
+          withPathParam(endpoint.GET_POOJA_KITS, 'service_id', targetServiceId),
+        );
+        const source =
+          (Array.isArray(response?.data?.items) && response.data.items) ||
+          (Array.isArray(response?.data?.kit_items) && response.data.kit_items) ||
+          (Array.isArray(response?.data) && response.data) ||
+          [];
+        const mapped = source
+          .map(item => ({
+            id: String(item?.id),
+            name: String(item?.name || 'Kit Item'),
+            description: String(item?.description || ''),
+            imageUri: item?.image || '',
+            image: item?.image ? { uri: item.image } : '',
+            price: Number(item?.price || 0),
+            quantity: Number(item?.quantity || 0),
+            effective_quantity: Number(
+              item?.effective_quantity ?? item?.quantity ?? 0,
+            ),
+            line_total: Number(
+              item?.line_total ??
+                Number(item?.price || 0) *
+                  Number(item?.effective_quantity ?? item?.quantity ?? 0),
+            ),
+            is_mandatory: Boolean(item?.is_mandatory),
+            item_type: String(item?.item_type || ''),
+            sort_order: Number(item?.sort_order || 0),
+          }))
+          .sort((a, b) => a.sort_order - b.sort_order);
+        if (mounted) {
+          originalKitItemsRef.current = mapped.map(row => ({ ...row }));
+          setKitItems(mapped);
+        }
+      } catch (error) {
+        if (mounted) {
+          originalKitItemsRef.current = [];
+          setKitItems([]);
+          setKitsError(error?.message || 'Unable to load kit items.');
+        }
+      } finally {
+        if (mounted) {
+          setLoadingKits(false);
+        }
+      }
+    };
+    loadKits();
+    return () => {
+      mounted = false;
+    };
+  }, [service?.id, serviceId]);
 
   const onRemoveItem = useCallback(id => {
-    setKitItems(prev => prev.filter(item => item.id !== id));
+    setKitItems(prev =>
+      prev.filter(item => item.id !== id || item.is_mandatory),
+    );
+  }, []);
+
+  const onSelectKitType = useCallback(nextType => {
+    setKitType(nextType);
+    if (nextType === 'inbuilt' && originalKitItemsRef.current.length > 0) {
+      setKitItems(originalKitItemsRef.current.map(row => ({ ...row })));
+    }
   }, []);
 
   const onViewItemDetails = useCallback(() => {
     navigation.navigate(SCREEN_NAMES.customizeKit, {
       editable: kitType === 'custom',
+      serviceId: service?.id || serviceId,
+      initialKitItems: kitItems,
     });
-  }, [navigation, kitType]);
+  }, [navigation, kitItems, kitType, service?.id, serviceId]);
 
-  const serviceCost = service?.salePrice ?? 2499;
+  const serviceCost = Number(service?.base_price ?? service?.salePrice ?? 2499);
   const isKitIncluded = includeKit === 'yes';
+  const kitCost = useMemo(
+    () =>
+      kitItems.reduce(
+        (sum, item) =>
+          sum +
+          (item.line_total ||
+            Number(item.price || 0) * Number(item.effective_quantity || 0)),
+        0,
+      ),
+    [kitItems],
+  );
+  const totalKitCount = useMemo(
+    () =>
+      kitItems.reduce(
+        (sum, item) => sum + Number(item.effective_quantity || item.quantity || 0),
+        0,
+      ),
+    [kitItems],
+  );
 
   const footerPad = Math.max(insets.bottom, hp(12));
 
-  const onConfirmBooking = useCallback(() => {
-    // TODO: wire to payment / confirmation API
-  }, []);
+  const closePanditSheet = useCallback(() => {
+    if (panditSheetSubmitting) {
+      return;
+    }
+    setPanditSheetVisible(false);
+    setPanditSheetError('');
+  }, [panditSheetSubmitting]);
+
+  const onConfirmBooking = useCallback(async () => {
+    const targetServiceId = service?.id || serviceId;
+    const slot = String(timeSlot || '').trim();
+    if (!targetServiceId) {
+      Alert.alert('Booking', 'Missing service.');
+      return;
+    }
+    if (!bookingDateYmd || isBookingDateInPast(bookingDateYmd)) {
+      Alert.alert('Booking', 'Please choose a valid date (today or later).');
+      return;
+    }
+    if (!slot) {
+      Alert.alert('Booking', 'Please select a time slot.');
+      return;
+    }
+    const mode = apiModeFromFlow(flow);
+    const resolvedAddr = resolveAddressIdForBooking(flow, addressId, venueId);
+    if (
+      (mode === 'home' || mode === 'anusandhan') &&
+      (resolvedAddr == null || !Number.isFinite(resolvedAddr))
+    ) {
+      Alert.alert(
+        'Booking',
+        'Address is required for this booking mode. Go back and select an address or venue.',
+      );
+      return;
+    }
+
+    setPanditSheetError('');
+    setPanditSheetVisible(true);
+    setPanditSheetSubmitting(true);
+    try {
+      const payload = buildCreateBookingPayload({
+        serviceId: targetServiceId,
+        flow,
+        bookingDateYmd,
+        timeSlot: slot,
+        addressId,
+        venueId,
+        kitSelected: isKitIncluded,
+        kitItems: isKitIncluded ? kitItems : [],
+      });
+      const raw = await postRequest(endpoint.GET_BOOKINGS, payload);
+      const { pandit_assigned, pandit, bookingId, otp, bookingReference } =
+        normalizeBookingCreateResponse(raw);
+      const panditUi = normalizePanditForUi(pandit);
+
+      setPanditSheetSubmitting(false);
+      setPanditSheetVisible(false);
+
+      navigation.replace(SCREEN_NAMES.bookingPayment, {
+        panditAssigned: pandit_assigned,
+        panditUi,
+        modeLabel: modeLabelForUi,
+        kitPrice: isKitIncluded ? kitCost : 0,
+        poojaPrice: serviceCost,
+        bookingId,
+        otp,
+        bookingReference,
+        serviceName: service?.name || service?.title || 'Pooja Service',
+        bookingDateYmd,
+        timeSlot: slot,
+      });
+    } catch (err) {
+      setPanditSheetSubmitting(false);
+      setPanditSheetError(err?.message || 'Booking failed. Please try again.');
+    }
+  }, [
+    addressId,
+    bookingDateYmd,
+    flow,
+    isKitIncluded,
+    kitCost,
+    kitItems,
+    modeLabelForUi,
+    navigation,
+    service,
+    serviceCost,
+    serviceId,
+    timeSlot,
+    venueId,
+  ]);
+
+  if (loadingService) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!service) {
     return (
@@ -103,20 +373,28 @@ const PoojaKitSelectionScreen = ({ route, navigation }) => {
             <TogglePills
               options={KIT_TYPE_OPTIONS}
               selectedId={kitType}
-              onSelect={setKitType}
+              onSelect={onSelectKitType}
             />
 
             <View style={styles.itemsHeader}>
               <Text style={styles.sectionTitle}>Included Items</Text>
               <View style={styles.countBadge}>
-                <Text style={styles.countText}>{kitItems.length} Items</Text>
+                <Text style={styles.countText}>{totalKitCount} Qty</Text>
               </View>
             </View>
 
-            <KitItemGrid
-              items={kitItems}
-              onRemove={kitType === 'custom' ? onRemoveItem : undefined}
-            />
+            {loadingKits ? (
+              <View style={styles.loadingWrapInline}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : kitsError ? (
+              <Text style={styles.errorText}>{kitsError}</Text>
+            ) : (
+              <KitItemGrid
+                items={kitItems}
+                onRemove={kitType === 'custom' ? onRemoveItem : undefined}
+              />
+            )}
 
             <Pressable onPress={onViewItemDetails} style={styles.detailLink}>
               <Text style={styles.detailLinkText}>View Item Details →</Text>
@@ -126,7 +404,7 @@ const PoojaKitSelectionScreen = ({ route, navigation }) => {
 
         <CostBreakdown
           serviceCost={serviceCost}
-          kitCost={KIT_COST}
+          kitCost={kitCost}
           includeKit={isKitIncluded}
         />
       </ScrollView>
@@ -138,6 +416,16 @@ const PoojaKitSelectionScreen = ({ route, navigation }) => {
           buttonColor={colors.primary}
         />
       </View>
+
+      <LookingForPanditModal
+        visible={panditSheetVisible}
+        submitting={panditSheetSubmitting}
+        errorMessage={panditSheetError}
+        modeLabel={modeLabelForUi}
+        totalKitCost={isKitIncluded ? kitCost : 0}
+        totalPrice={isKitIncluded ? serviceCost + kitCost : serviceCost}
+        onRequestClose={closePanditSheet}
+      />
     </SafeAreaView>
   );
 };
@@ -145,18 +433,20 @@ const PoojaKitSelectionScreen = ({ route, navigation }) => {
 const ServiceSummary = memo(({ service }) => (
   <View style={styles.summaryCard}>
     <Image
-      source={service.image}
+      source={service?.service_image ? { uri: service.service_image } : service.image || Assets.homeCard}
       style={styles.summaryImage}
       resizeMode="cover"
     />
     <View style={styles.summaryText}>
-      <Text style={styles.summaryTitle}>{service.title}</Text>
+      <Text style={styles.summaryTitle}>{service.name || service.title}</Text>
       <View style={styles.durationRow}>
         <Text style={styles.durationIcon}>⏱</Text>
-        <Text style={styles.durationLabel}>{service.duration} duration</Text>
+        <Text style={styles.durationLabel}>
+          {(service.duration_label || service.duration || '-') + ' duration'}
+        </Text>
       </View>
       <Text style={styles.summaryPrice}>
-        ₹{service.salePrice.toLocaleString('en-IN')}
+        ₹{Number(service.base_price ?? service.salePrice ?? 0).toLocaleString('en-IN')}
       </Text>
     </View>
   </View>
@@ -302,6 +592,22 @@ const styles = StyleSheet.create({
     marginTop: hp(40),
     fontFamily: fonts.medium,
     color: bookingTheme.muted,
+  },
+  errorText: {
+    fontFamily: fonts.medium,
+    fontSize: fp(12),
+    color: colors.danger,
+    marginBottom: hp(8),
+  },
+  loadingWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingWrapInline: {
+    marginVertical: hp(16),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

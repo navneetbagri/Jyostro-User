@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Image,
   ScrollView,
@@ -8,34 +9,95 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { DrawerActions } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 
+import CustomHeader from '../../../components/CustomHeader';
 import SearchBar from '../../../components/SearchBar';
 import { SCREEN_NAMES } from '../../../constants';
+import endpoint from '../../../constants/endpoint';
+import { getRequest } from '../../../Services/apiService';
 import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
 import Assets from '../../../Utils/Assets';
 import { wp, hp, fp } from '../../../Utils/responsive';
 
-const HEADER_HEIGHT = hp(56);
-
 const HomeScreen = ({ navigation }) => {
   const [search, setSearch] = useState('');
+  const [services, setServices] = useState([]);
+  const [servicesPage, setServicesPage] = useState(1);
+  const [servicesLoading, setServicesLoading] = useState(true);
+  const [servicesRefreshing, setServicesRefreshing] = useState(false);
+  const [servicesLoadingMore, setServicesLoadingMore] = useState(false);
+  const [servicesHasMore, setServicesHasMore] = useState(true);
+  const [servicesError, setServicesError] = useState('');
 
-  const services = useMemo(
-    () => [
-      { id: 'griha', title: 'Griha Pravesh\nPooja', bg: '#FFF0E0', accent: '#F5A55B' },
-      { id: 'vastu', title: 'Vastu Pooja', bg: '#FFF3E0', accent: '#F28C3A' },
-      { id: 'janam', title: 'Janam Kundli', bg: '#FFF8E1', accent: '#FFB74D' },
-      { id: 'vivah', title: 'Vivah\nSanskar', bg: '#FFF0E0', accent: '#FF8A65' },
-      { id: 'grihaa', title: 'Griha Pravesh\nPooja', bg: '#FFF0E0', accent: '#F5A55B' },
-      { id: 'vastua', title: 'Vastu Pooja', bg: '#FFF3E0', accent: '#F28C3A' },
-      { id: 'janama', title: 'Janam Kundli', bg: '#FFF8E1', accent: '#FFB74D' },
-      { id: 'vivaha', title: 'Vivah\nSanskar', bg: '#FFF0E0', accent: '#FF8A65' },
-    ],
-    []
-  );
+  const openMenu = useCallback(() => {
+    navigation.dispatch(DrawerActions.openDrawer());
+  }, [navigation]);
+
+  const goProfile = useCallback(() => {
+    navigation.navigate(SCREEN_NAMES.tabs, { screen: SCREEN_NAMES.profile });
+  }, [navigation]);
+
+  const loadServices = useCallback(async ({ page = 1, refresh = false } = {}) => {
+    if (page === 1) {
+      setServicesLoading(!refresh);
+      setServicesRefreshing(refresh);
+    } else {
+      setServicesLoadingMore(true);
+    }
+    try {
+      setServicesError('');
+      const response = await getRequest(endpoint.GET_POOJA_LIST, {
+        params: { per_page: 15, page },
+      });
+      const fetchedServices = Array.isArray(response?.data?.services)
+        ? response.data.services
+        : [];
+      setServices(prev =>
+        page === 1 ? fetchedServices : [...prev, ...fetchedServices],
+      );
+      setServicesPage(page);
+      setServicesHasMore(fetchedServices.length >= 15);
+    } catch (apiError) {
+      setServicesError(
+        apiError?.message || 'Failed to load services. Pull to refresh.',
+      );
+    } finally {
+      setServicesLoading(false);
+      setServicesRefreshing(false);
+      setServicesLoadingMore(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadServices({ page: 1 });
+  }, [loadServices]);
+
+  const onLoadMoreServices = useCallback(() => {
+    if (servicesLoading || servicesLoadingMore || !servicesHasMore) {
+      return;
+    }
+    loadServices({ page: servicesPage + 1 });
+  }, [loadServices, servicesHasMore, servicesLoading, servicesLoadingMore, servicesPage]);
+
+  const onRefreshServices = useCallback(() => {
+    loadServices({ page: 1, refresh: true });
+  }, [loadServices]);
+
+  const filteredServices = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    if (!normalizedSearch) {
+      return services;
+    }
+    return services.filter(service =>
+      String(service?.name || '')
+        .toLowerCase()
+        .includes(normalizedSearch),
+    );
+  }, [search, services]);
 
   const pandits = [
     {
@@ -100,34 +162,15 @@ const HomeScreen = ({ navigation }) => {
     []
   );
 
-  const openDrawerIfPossible = () => {
-    let nav = navigation;
-    while (nav) {
-      nav = nav.getParent?.();
-      if (nav?.openDrawer) {
-        nav.openDrawer();
-        return;
-      }
-    }
-  };
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.hamburgerBtn}
-          onPress={openDrawerIfPossible}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.hamburgerIcon}>☰</Text>
-        </TouchableOpacity>
-        <Text style={styles.brand}>Pandit ji</Text>
-        <View style={styles.avatarWrap}>
-          <View style={styles.avatar} />
-        </View>
-      </View>
-       {/* ── Search ── */}
+      <CustomHeader
+        title="Pandit ji"
+        onMenuPress={openMenu}
+        onProfilePress={goProfile}
+        backgroundColor={colors.primaryLight}
+      />
+      {/* ── Search ── */}
        <SearchBar
           value={search}
           onChangeText={setSearch}
@@ -172,20 +215,57 @@ const HomeScreen = ({ navigation }) => {
           onArrowPress={() => navigation.navigate(SCREEN_NAMES.pooja)}
         />
         <FlatList
-          data={services}
-          keyExtractor={item => item.id}
+          data={filteredServices}
+          keyExtractor={item => String(item.id)}
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.horizontalListContent}
+          onEndReachedThreshold={0.6}
+          onEndReached={onLoadMoreServices}
+          refreshing={servicesRefreshing}
+          onRefresh={onRefreshServices}
+          ListEmptyComponent={
+            servicesLoading ? (
+              <View style={styles.servicesEmpty}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : (
+              <View style={styles.servicesEmpty}>
+                <Text style={styles.servicesEmptyText}>No services found</Text>
+                {servicesError ? (
+                  <Text style={styles.servicesErrorText}>{servicesError}</Text>
+                ) : null}
+              </View>
+            )
+          }
+          ListFooterComponent={
+            servicesLoadingMore ? (
+              <View style={styles.servicesFooter}>
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) : null
+          }
           renderItem={({ item }) => (
             <TouchableOpacity
-              style={[styles.serviceCard, { backgroundColor: item.bg }]}
+              style={styles.serviceCard}
               activeOpacity={0.8}
-              onPress={() => { }}
+              onPress={() =>
+                navigation.navigate(SCREEN_NAMES.pooja, {
+                  screen: SCREEN_NAMES.serviceDetail,
+                  params: { serviceId: item.id },
+                })
+              }
             >
-              <View style={[styles.serviceIcon, { backgroundColor: item.accent }]} />
+              {item?.service_image ? (
+                <Image
+                  source={{ uri: item.service_image }}
+                  style={styles.serviceImage}
+                />
+              ) : (
+                <View style={styles.serviceIcon} />
+              )}
               <Text style={styles.serviceTitle} numberOfLines={2}>
-                {item.title}
+                {item.name}
               </Text>
             </TouchableOpacity>
           )}
@@ -261,58 +341,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
   },
 
-  /* ── Header ── */
-  header: {
-    height: HEADER_HEIGHT,
-    backgroundColor: colors.primaryLight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: wp(14),
-  },
-  hamburgerBtn: {
-    width: wp(38),
-    height: wp(38),
-    borderRadius: wp(12),
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hamburgerIcon: {
-    color: colors.white,
-    fontSize: fp(18),
-    lineHeight: fp(20),
-    fontFamily: fonts.bold,
-  },
-  brand: {
-    flex: 1,
-    textAlign: 'center',
-    color: colors.textPrimary,
-    fontFamily: fonts.semiBold,
-    fontSize: fp(17),
-  },
-  avatarWrap: {
-    width: wp(38),
-    height: wp(38),
-    borderRadius: wp(19),
-    overflow: 'hidden',
-    backgroundColor: '#EED9C4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatar: {
-    width: wp(34),
-    height: wp(34),
-    borderRadius: wp(17),
-    backgroundColor: '#D4A574',
-  },
-
   /* ── Scroll ── */
   content: {
     flex: 1,
   },
   contentContainer: {
     paddingHorizontal: wp(14),
-    paddingBottom: hp(110),
+    paddingBottom: hp(10),
   },
   bottomSpacer: {
     height: hp(24),
@@ -403,6 +438,7 @@ const styles = StyleSheet.create({
   /* ── Service Cards ── */
   serviceCard: {
     width: wp(80),
+    backgroundColor: '#FFF3E7',
     borderRadius: wp(14),
     padding: wp(10),
     marginRight: wp(14),
@@ -412,7 +448,15 @@ const styles = StyleSheet.create({
     width: wp(56),
     height: wp(56),
     borderRadius: wp(28),
+    backgroundColor: '#F5A55B',
     marginBottom: hp(8),
+  },
+  serviceImage: {
+    width: wp(56),
+    height: wp(56),
+    borderRadius: wp(28),
+    marginBottom: hp(8),
+    backgroundColor: '#F5A55B',
   },
   serviceTitle: {
     fontFamily: fonts.medium,
@@ -420,6 +464,30 @@ const styles = StyleSheet.create({
     fontSize: fp(11),
     textAlign: 'center',
     lineHeight: fp(14),
+  },
+  servicesEmpty: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: wp(110),
+    minHeight: hp(90),
+  },
+  servicesEmptyText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: fp(12),
+    textAlign: 'center',
+  },
+  servicesFooter: {
+    width: wp(44),
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  servicesErrorText: {
+    marginTop: hp(6),
+    color: colors.errorOnDarkPanel,
+    fontFamily: fonts.medium,
+    fontSize: fp(11),
+    textAlign: 'center',
   },
 
   /* ── Pandit Cards ── */

@@ -1,12 +1,25 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  ImageBackground,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CustomButton from '../../../components/CustomButton';
 import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
+import Assets from '../../../Utils/Assets';
+import { hp, wp, fp } from '../../../Utils/responsive';
 
-const ORANGE = '#F28C3A';
+const SOLID_BG = colors.background;
 
+/**
+ * @param {'default' | 'heroText'} [props.variant]
+ *   heroText — full-width headline only (screens 2–3); no illustration slot.
+ */
 const OnboardingLayout = ({
   title,
   description,
@@ -14,75 +27,199 @@ const OnboardingLayout = ({
   onPress,
   showSkip = false,
   onSkip,
-}) => (
-  <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-    <View style={styles.illustration} />
+  useSplashBackground = false,
+  centerImage,
+  variant = 'default',
+  buttonColor = colors.onboardingContinue,
+}) => {
+  const isHeroText = variant === 'heroText';
 
-    <View style={styles.content}>
-      <Text style={styles.title}>{title}</Text>
-      {description ? (
-        <Text style={styles.description}>{description}</Text>
-      ) : null}
-    </View>
-
-    <View style={styles.bottom}>
+  const body = (
+    <>
       {showSkip ? (
-        <Text style={styles.skip} onPress={onSkip}>
-          Skip
-        </Text>
+        <Pressable
+          onPress={onSkip}
+          hitSlop={12}
+          style={styles.skipTop}
+          accessibilityRole="button"
+          accessibilityLabel="Skip onboarding"
+        >
+          <Text
+            style={[
+              styles.skipTopText,
+              useSplashBackground && styles.skipOnSplash,
+            ]}
+          >
+            Skip
+          </Text>
+        </Pressable>
       ) : null}
-      <CustomButton
-        title={buttonText}
-        onPress={onPress}
-        buttonColor={ORANGE}
-      />
-    </View>
-  </SafeAreaView>
-);
+
+      {isHeroText ? (
+        <View style={styles.heroCenter}>
+          <Text style={styles.heroTitle}>{title}</Text>
+        </View>
+      ) : (
+        <>
+          <View style={styles.illustrationWrap}>
+            {centerImage ? (
+              <Image
+                source={centerImage}
+                style={styles.centerImage}
+                resizeMode="contain"
+              />
+            ) : (
+              <View style={styles.illustrationPlaceholder} />
+            )}
+            {/* <View style={styles.heroCenter}> */}
+          <Text style={styles.heroTitle}>{title}</Text>
+        {/* </View> */}
+          </View>
+
+          <View style={styles.content}>
+            {description ? (
+              <Text
+                style={[
+                  styles.description,
+                  useSplashBackground && styles.descriptionOnSplash,
+                ]}
+              >
+                {description}
+              </Text>
+            ) : null}
+          </View>
+        </>
+      )}
+
+      <View style={styles.bottom}>
+        <CustomButton
+          title={buttonText}
+          onPress={onPress}
+          buttonColor={buttonColor}
+          compact
+        />
+      </View>
+    </>
+  );
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      {useSplashBackground ? (
+        <ImageBackground
+          source={Assets.splashBackground}
+          style={styles.bgFill}
+          imageStyle={styles.bgImage}
+          resizeMode="cover"
+        >
+          <View style={styles.inner}>{body}</View>
+        </ImageBackground>
+      ) : (
+        <View style={[styles.bgFill, styles.solidBg]}>
+          <View style={styles.inner}>{body}</View>
+        </View>
+      )}
+    </SafeAreaView>
+  );
+};
 
 const styles = StyleSheet.create({
-  container: {
+  safe: {
     flex: 1,
-    backgroundColor: '#FFF7F0',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    backgroundColor: SOLID_BG,
   },
-  illustration: {
-    height: 260,
-    borderRadius: 24,
-    backgroundColor: '#FFE0CC',
-    marginTop: 18,
+  bgFill: {
+    flex: 1,
   },
-  content: {
-    marginTop: 26,
+  bgImage: {
+    opacity: 1,
+  },
+  solidBg: {
+    backgroundColor: SOLID_BG,
+  },
+  inner: {
+    flex: 1,
+    paddingHorizontal: wp(18),
+    paddingVertical: hp(10),
+  },
+  skipTop: {
+    alignSelf: 'flex-end',
+    marginBottom: hp(8),
+    paddingVertical: hp(4),
+    paddingHorizontal: wp(8),
+  },
+  skipTopText: {
+    fontSize: fp(14),
+    fontFamily: fonts.semiBold,
+    color: colors.textPrimary,
+  },
+  skipOnSplash: {
+    color: colors.skipOnPattern,
+    fontFamily: fonts.semiBold,
+  },
+  heroCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: wp(12),
+  },
+  heroTitle: {
+    fontFamily: fonts.onboardingSerif,
+    fontSize: fp(30),
+    fontWeight: '700',
+    textAlign: 'center',
+    color: colors.loginHeroTitle,
+    lineHeight: fp(40),
+    letterSpacing: fp(-0.3),
+  },
+  illustrationWrap: {
+    flex: 1,
+    minHeight: hp(220),
+    justifyContent: 'center',
     alignItems: 'center',
   },
+  centerImage: {
+    width: '92%',
+    maxWidth: wp(320),
+    height: hp(280),
+  },
+  illustrationPlaceholder: {
+    width: '100%',
+    height: hp(260),
+    borderRadius: wp(24),
+    backgroundColor: colors.onboardingIllustrationPlaceholder,
+    marginTop: hp(8),
+  },
+  content: {
+    marginTop: hp(8),
+    alignItems: 'center',
+    paddingHorizontal: wp(8),
+  },
   title: {
-    fontSize: 22,
-    fontFamily: fonts.semiBold,
+    fontSize: fp(26),
+    fontFamily: fonts.bold,
     textAlign: 'center',
     color: colors.textPrimary,
   },
+  titleOnSplash: {
+    color: colors.onboardingTitleOnSplash,
+    fontFamily: fonts.bold,
+  },
   description: {
-    marginTop: 12,
-    fontSize: 14,
+    marginTop: hp(12),
+    fontSize: fp(14),
     fontFamily: fonts.regular,
     textAlign: 'center',
     color: colors.textSecondary,
-    lineHeight: 20,
+    lineHeight: fp(20),
+  },
+  descriptionOnSplash: {
+    color: colors.onboardingDescriptionOnSplash,
   },
   bottom: {
     marginTop: 'auto',
-    paddingBottom: 16,
-  },
-  skip: {
-    textAlign: 'center',
-    marginBottom: 12,
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontFamily: fonts.medium,
+    paddingBottom: hp(16),
+    paddingTop: hp(8),
   },
 });
 
 export default OnboardingLayout;
-

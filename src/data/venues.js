@@ -2,6 +2,8 @@
 export const ANUSANDHAN_VENUES = [
   {
     id: 'v1',
+    /** Dev / API: venue-linked address for POST bookings */
+    addressId: 99001,
     name: 'Shri Ganesh Mandir',
     address: 'Main Market, Near City Gate, Mumbai',
     distanceKm: 1.2,
@@ -17,6 +19,7 @@ export const ANUSANDHAN_VENUES = [
   },
   {
     id: 'v2',
+    addressId: 99002,
     name: 'Hanuman Temple',
     address: 'Sector 12, Andheri West, Mumbai',
     distanceKm: 3.4,

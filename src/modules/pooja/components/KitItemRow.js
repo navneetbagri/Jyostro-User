@@ -4,15 +4,42 @@ import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
 import { bookingTheme } from '../../../theme/bookingTheme';
 import { hp, wp, fp } from '../../../Utils/responsive';
+import Assets from '../../../Utils/Assets';
 
 const KitItemRow = ({ item, qty, editable, onAdd, onIncrement, onDecrement }) => {
   const hasQty = qty > 0;
-
+  const imageSource = item?.image
+    ? item.image
+    : item?.imageUri
+      ? { uri: item.imageUri }
+      : Assets.poojaIcon;
   return (
     <View style={styles.row}>
-      <Image source={item.image} style={styles.image} resizeMode="cover" />
+      {imageSource ? (
+        <Image source={imageSource} style={styles.image} resizeMode="cover" />
+      ) : (
+        <View style={[styles.image, styles.imageFallback]}>
+          <Text style={styles.imageFallbackText}>
+            {String(item?.name || 'K')
+              .slice(0, 1)
+              .toUpperCase()}
+          </Text>
+        </View>
+      )}
       <View style={styles.info}>
-        <Text style={styles.name}>{item.name}</Text>
+        <View style={styles.nameRow}>
+          <Text style={styles.name}>{item.name}</Text>
+          {item?.is_mandatory ? (
+            <View style={styles.mandatoryBadge}>
+              <Text style={styles.mandatoryBadgeText}>MANDATORY</Text>
+            </View>
+          ) : null}
+        </View>
+        {item?.description ? (
+          <Text style={styles.description} numberOfLines={2}>
+            {item.description}
+          </Text>
+        ) : null}
         <Text style={styles.price}>₹{item.price} / {item.unit}</Text>
       </View>
       {editable ? (
@@ -86,17 +113,50 @@ const styles = StyleSheet.create({
     borderRadius: wp(12),
     backgroundColor: '#F5F0E0',
   },
+  imageFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageFallbackText: {
+    fontFamily: fonts.bold,
+    fontSize: fp(18),
+    color: bookingTheme.primaryOrange,
+  },
   info: {
     flex: 1,
     marginLeft: wp(12),
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: wp(6),
   },
   name: {
     fontFamily: fonts.bold,
     fontSize: fp(14),
     color: bookingTheme.navy,
   },
-  price: {
+  mandatoryBadge: {
+    backgroundColor: '#FFE8D8',
+    borderRadius: wp(8),
+    paddingHorizontal: wp(6),
+    paddingVertical: hp(2),
+  },
+  mandatoryBadgeText: {
+    fontFamily: fonts.bold,
+    fontSize: fp(9),
+    color: bookingTheme.primaryOrange,
+  },
+  description: {
     marginTop: hp(2),
+    fontFamily: fonts.regular,
+    fontSize: fp(11),
+    color: bookingTheme.muted,
+    lineHeight: fp(15),
+  },
+  price: {
+    marginTop: hp(4),
     fontFamily: fonts.semiBold,
     fontSize: fp(12),
     color: bookingTheme.primaryOrange,

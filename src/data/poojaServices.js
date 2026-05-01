@@ -5,7 +5,7 @@ import Assets from '../Utils/Assets';
  */
 export const POOJA_SERVICES = [
   {
-    id: 's1',
+    id: '1',
     title: 'Dukan Office Puja',
     hindiTitle: 'दुकान/ऑफिस पूजा',
     image: Assets.homeCard,

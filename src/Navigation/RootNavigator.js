@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 
+import CartFloatingButton from '../components/CartFloatingButton';
 import AppNavigator from './AppNavigator';
 import AuthNavigator from '../modules/auth/AuthNavigator';
 import { navigationRef } from './NavigationService';
@@ -44,7 +45,10 @@ const RootNavigator = () => {
 
   return (
     <NavigationContainer ref={navigationRef}>
-      {showApp ? <AppNavigator /> : <AuthNavigator />}
+      <View style={styles.navShell}>
+        {showApp ? <AppNavigator /> : <AuthNavigator />}
+        {showApp ? <CartFloatingButton /> : null}
+      </View>
     </NavigationContainer>
   );
 };
@@ -53,6 +57,9 @@ const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
+  },
+  navShell: {
+    flex: 1,
   },
 });
 

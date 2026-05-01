@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import fonts from '../../../theme/fonts';
 import { bookingTheme } from '../../../theme/bookingTheme';
 import { hp, wp, fp } from '../../../Utils/responsive';
+import Assets from '../../../Utils/Assets';
 
 const KitItemGrid = ({ items, onRemove }) => (
   <View style={styles.grid}>
@@ -17,10 +18,24 @@ const KitItemCard = memo(({ item, onRemove }) => {
     onRemove?.(item.id);
   }, [item.id, onRemove]);
 
+  const imageSource = item?.image
+    ? item.image
+    : item?.imageUri
+      ? { uri: item.imageUri }
+      : Assets.poojaIcon;
+
   return (
     <View style={styles.card}>
       <View style={styles.imageWrap}>
-        <Image source={item.image} style={styles.image} resizeMode="cover" />
+        {imageSource ? (
+          <Image source={imageSource} style={styles.image} resizeMode="cover" />
+        ) : (
+          <View style={styles.imageFallback}>
+            <Text style={styles.imageFallbackText}>
+              {String(item?.name || 'K').slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+        )}
         {onRemove && (
           <Pressable
             onPress={handleRemove}
@@ -33,6 +48,9 @@ const KitItemCard = memo(({ item, onRemove }) => {
       </View>
       <Text style={styles.name} numberOfLines={1}>
         {item.name.toUpperCase()}
+      </Text>
+      <Text style={styles.meta} numberOfLines={1}>
+        x{item.effective_quantity || item.quantity || 1}
       </Text>
     </View>
   );
@@ -63,6 +81,18 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  imageFallback: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F5F0E0',
+  },
+  imageFallbackText: {
+    fontFamily: fonts.bold,
+    fontSize: fp(18),
+    color: bookingTheme.primaryOrange,
+  },
   removeBtn: {
     position: 'absolute',
     top: wp(4),
@@ -87,6 +117,13 @@ const styles = StyleSheet.create({
     color: bookingTheme.navy,
     textAlign: 'center',
     letterSpacing: 0.3,
+  },
+  meta: {
+    marginTop: hp(2),
+    fontFamily: fonts.medium,
+    fontSize: fp(10),
+    color: bookingTheme.muted,
+    textAlign: 'center',
   },
 });
 

@@ -1,5 +1,6 @@
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +12,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import CustomButton from '../../../components/CustomButton';
 import CustomTextInput from '../../../components/CustomTextInput';
 import { SCREEN_NAMES } from '../../../constants';
-import { getPoojaById } from '../../../data/poojaServices';
+import endpoint from '../../../constants/endpoint';
+import { getRequest } from '../../../Services/apiService';
 import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
 import { bookingTheme } from '../../../theme/bookingTheme';
@@ -19,12 +21,49 @@ import { hp, wp, fp } from '../../../Utils/responsive';
 
 const OnlinePoojaServiceScreen = ({ route, navigation }) => {
   const serviceId = route.params?.serviceId;
+  const serviceData = route.params?.serviceData;
   const insets = useSafeAreaInsets();
 
-  const service = useMemo(() => getPoojaById(serviceId), [serviceId]);
+  const [service, setService] = useState(serviceData || null);
+  const [loadingService, setLoadingService] = useState(!serviceData);
   const [phone, setPhone] = useState('+91 98765 43210');
   const [email, setEmail] = useState('example@poojaapp.com');
   const [platform] = useState('zoom');
+
+  useEffect(() => {
+    let mounted = true;
+    const loadService = async () => {
+      if (serviceData) {
+        setService(serviceData);
+        setLoadingService(false);
+        return;
+      }
+      if (!serviceId) {
+        setService(null);
+        setLoadingService(false);
+        return;
+      }
+      setLoadingService(true);
+      try {
+        const response = await getRequest(`${endpoint.GET_POOJA_DETAILS}${serviceId}`);
+        if (mounted) {
+          setService(response?.data?.service || null);
+        }
+      } catch {
+        if (mounted) {
+          setService(null);
+        }
+      } finally {
+        if (mounted) {
+          setLoadingService(false);
+        }
+      }
+    };
+    loadService();
+    return () => {
+      mounted = false;
+    };
+  }, [serviceData, serviceId]);
 
   const onContinue = useCallback(() => {
     if (!service) {
@@ -32,6 +71,7 @@ const OnlinePoojaServiceScreen = ({ route, navigation }) => {
     }
     navigation.navigate(SCREEN_NAMES.scheduleBooking, {
       serviceId: service.id,
+      serviceData: service,
       flow: 'online',
       platform,
       phone,
@@ -40,6 +80,16 @@ const OnlinePoojaServiceScreen = ({ route, navigation }) => {
   }, [navigation, service, platform, phone, email]);
 
   const footerPad = Math.max(insets.bottom, hp(12));
+
+  if (loadingService) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!service) {
     return (
@@ -128,12 +178,13 @@ const OnlineServiceSummary = memo(({ service }) => (
       <Text style={styles.personIcon}>👤</Text>
     </View>
     <View style={styles.summaryText}>
-      <Text style={styles.summaryTitle}>{service.title}</Text>
+      <Text style={styles.summaryTitle}>{service.name || service.title}</Text>
       <Text style={styles.summaryDuration}>
-        Duration: {service.duration}
+        Duration: {service.duration_label || service.duration || '-'}
       </Text>
       <Text style={styles.summaryPrice}>
-        ₹ {service.salePrice.toLocaleString('en-IN')}
+        ₹{' '}
+        {Number(service.base_price ?? service.salePrice ?? 0).toLocaleString('en-IN')}
       </Text>
     </View>
   </View>
@@ -330,6 +381,11 @@ const styles = StyleSheet.create({
     marginTop: hp(40),
     fontFamily: fonts.medium,
     color: bookingTheme.muted,
+  },
+  loadingWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
 

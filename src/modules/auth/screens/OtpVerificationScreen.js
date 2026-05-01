@@ -1,151 +1,379 @@
-import React, { useMemo, useState } from 'react';
-import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import CustomButton from '../../../components/CustomButton';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDispatch } from 'react-redux';
+import {
+  Image,
+  ImageBackground,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons';
+
+import OtpDigitBoxes from '../../../components/OtpDigitBoxes';
+import {
+  markAuthenticatedAwaitingLocation,
+  markFullyAuthenticatedUser,
+  saveAuthToken,
+} from '../authStorage';
+import { setAuthState } from '../../../redux/slices/authSlice';
 import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
+import Assets from '../../../Utils/Assets';
+import { hp, wp, fp } from '../../../Utils/responsive';
+import endpoint from '../../../constants/endpoint';
+import { getRequest, postRequest } from '../../../Services/apiService';
+
+const TIMER_START_SEC = 56;
+
+const formatMmSs = totalSec => {
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+};
 
 const OtpVerificationScreen = ({ route, navigation }) => {
-  const { phoneNumber, expectedOtp } = route.params || {};
+  const dispatch = useDispatch();
+  const { phoneNumber, countryCode = '+91', expiresInSeconds = TIMER_START_SEC } =
+    route.params || {};
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   const [otpInput, setOtpInput] = useState('');
   const [error, setError] = useState('');
-  const [expected, setExpected] = useState(expectedOtp || '');
+  const [secondsLeft, setSecondsLeft] = useState(
+    Math.max(0, Number(expiresInSeconds) || TIMER_START_SEC),
+  );
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+
+  const topSectionHeight = Math.round(height * 0.38);
 
   const otpTrimmed = useMemo(() => otpInput.replace(/\D/g, ''), [otpInput]);
-  const canVerify = otpTrimmed.length === 4;
+  const canVerify = otpTrimmed.length === 6;
 
-  const onVerify = () => {
+  useEffect(() => {
+    if (secondsLeft <= 0) {
+      return undefined;
+    }
+    const id = setInterval(() => {
+      setSecondsLeft(s => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => clearInterval(id);
+    
+  }, [secondsLeft]);
+
+  const onVerify = useCallback(async () => {
     setError('');
-
     Keyboard.dismiss();
     if (!canVerify) {
-      setError('Please enter the 4-digit OTP.');
+      setError('Please enter the 6-digit OTP.');
       return;
     }
+    setVerifying(true);
+    try {
+      const verifyResponse = await postRequest(endpoint.VERIFY_OTP, {
+        country_code: countryCode,
+        phone: phoneNumber,
+        app: 'customer',
+        otp: otpTrimmed,
+      });
 
-    if (true || otpTrimmed === String(expected)) {
-      navigation.navigate('MobileSuccess', { phoneNumber });
+      const token = verifyResponse?.data?.token || '';
+      const isRegistered = Boolean(verifyResponse?.data?.is_registered);
+      if (!token) {
+        throw new Error('Token missing in verify OTP response.');
+      }
+      await saveAuthToken(token);
+
+      // Token is now attached in axios interceptor for authenticated endpoints.
+      try {
+        await getRequest(endpoint.GET_PROFILE);
+      } catch {
+        // Keep login flow resilient even if profile API is temporarily failing.
+      }
+
+      if (isRegistered) {
+        await markFullyAuthenticatedUser(phoneNumber);
+        dispatch(
+          setAuthState({
+            isAuthenticated: true,
+            hasCompletedOnboarding: true,
+            phoneNumber: phoneNumber || '',
+            token,
+          }),
+        );
+      } else {
+        await markAuthenticatedAwaitingLocation(phoneNumber);
+        dispatch(
+          setAuthState({
+            isAuthenticated: true,
+            hasCompletedOnboarding: false,
+            phoneNumber: phoneNumber || '',
+            token,
+          }),
+        );
+        navigation.replace('LocationPermission');
+      }
+    } catch (apiError) {
+      setError(apiError?.message || 'Incorrect OTP. Please try again.');
+    } finally {
+      setVerifying(false);
+    }
+  }, [canVerify, countryCode, dispatch, navigation, otpTrimmed, phoneNumber]);
+
+  const onResend = useCallback(() => {
+    if (resending) {
       return;
     }
+    setResending(true);
+    postRequest(endpoint.SEND_OTP, {
+      country_code: countryCode,
+      phone: phoneNumber,
+      app: 'customer',
+    })
+      .then(response => {
+        setOtpInput('');
+        setError('');
+        setSecondsLeft(
+          Math.max(0, Number(response?.data?.expires_in_seconds) || TIMER_START_SEC),
+        );
+      })
+      .catch(apiError => {
+        setError(apiError?.message || 'Failed to resend OTP. Please try again.');
+      })
+      .finally(() => {
+        setResending(false);
+      });
+  }, [countryCode, phoneNumber, resending]);
 
-    setError('Incorrect OTP. Please try again.');
-  };
-
-  const onResend = () => {
-    const newOtp = String(Math.floor(1000 + Math.random() * 9000));
-    setExpected(newOtp);
-    setOtpInput('');
-    setError('');
-  };
+  const onChangeNumber = useCallback(() => {
+    navigation.goBack();
+  }, [navigation]);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <Text style={styles.title}>OTP Verification</Text>
-        <Text style={styles.subtitle}>
-          Enter the 4-digit OTP sent to {phoneNumber}.
-        </Text>
-      </View>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.root}>
+        <ImageBackground
+          source={Assets.splashBackground}
+          style={[styles.topSection, { minHeight: topSectionHeight }]}
+          imageStyle={styles.topBgImage}
+          resizeMode="cover"
+        >
+          <View style={styles.topInner}>
+            <Image
+              source={Assets.homeCard}
+              style={styles.heroImage}
+              resizeMode="contain"
+            />
+            <Text style={styles.heroTitle}>OTP Verification</Text>
+          </View>
+        </ImageBackground>
 
-      <View style={styles.body}>
-        <View style={styles.otpBox}>
-          <TextInput
-            value={otpInput}
-            onChangeText={setOtpInput}
-            keyboardType="number-pad"
-            placeholder="0000"
-            placeholderTextColor={colors.textSecondary}
-            maxLength={4}
-            style={styles.otpInput}
-          />
+        <View
+          style={[
+            styles.orangePanel,
+            { paddingBottom: Math.max(insets.bottom, hp(16)) },
+          ]}
+        >
+          <Text style={styles.panelTitle}>OTP Verification</Text>
+          <Text style={styles.panelSubtitle}>
+            A 6 digit code has been sent to your number
+          </Text>
+
+          <Text style={styles.timer}>{formatMmSs(secondsLeft)}</Text>
+
+          <View style={styles.otpWrap}>
+            <OtpDigitBoxes value={otpInput} onChange={setOtpInput} length={6} />
+          </View>
+
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          <Pressable
+            onPress={onVerify}
+            disabled={!canVerify || verifying}
+            style={({ pressed }) => [
+              styles.verifyBtn,
+              (!canVerify || verifying) && styles.verifyBtnDisabled,
+              pressed && canVerify && !verifying && styles.verifyBtnPressed,
+            ]}
+          >
+            <Text style={styles.verifyBtnText}>
+              {verifying ? 'Verifying...' : 'Verify OTP'}
+            </Text>
+          </Pressable>
+
+          <Text style={styles.resendRow}>
+            If you didn&apos;t receive a code!{' '}
+            <Text style={styles.resendLink} onPress={onResend}>
+              {resending ? 'Resending...' : 'Resend'}
+            </Text>
+          </Text>
+
+          <Pressable
+            onPress={onChangeNumber}
+            style={({ pressed }) => [
+              styles.changeBtn,
+              pressed && styles.changeBtnPressed,
+            ]}
+          >
+            <View style={styles.changeIconSlot}>
+              <MaterialCommunityIcons
+                name="cellphone"
+                size={fp(22)}
+                color={colors.white}
+              />
+            </View>
+            <Text style={styles.changeBtnText}>Change Mobile Number</Text>
+            <View style={styles.changeIconSlot} />
+          </Pressable>
         </View>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <CustomButton
-          title="Verify OTP"
-          onPress={onVerify}
-          disabled={!canVerify}
-          buttonColor={colors.primary}
-        />
-
-        <Text style={styles.resend} onPress={onResend}>
-          Resend OTP
-        </Text>
-
-        <Text style={styles.note}>
-          Demo note: OTP is generated locally for now.
-        </Text>
       </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  safe: {
     flex: 1,
-    backgroundColor: '#FFF7F0',
-    paddingHorizontal: 18,
-    paddingTop: 20,
+    // backgroundColor: colors.loginPanel,
   },
-  header: {
+  root: {
+    flex: 1,
+  },
+  topSection: {
+    width: '100%',
+    justifyContent: 'flex-end',
+    paddingBottom: hp(12),
+  },
+  topBgImage: {
+    opacity: 0.5,
+  },
+  topInner: {
     alignItems: 'center',
-    marginBottom: 30,
+    paddingHorizontal: wp(20),
   },
-  title: {
-    fontSize: 22,
-    fontFamily: fonts.semiBold,
-    color: colors.textPrimary,
+  heroImage: {
+    width: wp(200),
+    height: hp(180),
+    maxHeight: hp(200),
   },
-  subtitle: {
-    marginTop: 8,
-    fontSize: 14,
-    fontFamily: fonts.regular,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 20,
+  heroTitle: {
+    marginTop: hp(8),
+    fontFamily: fonts.onboardingSerif,
+    fontSize: fp(28),
+    fontWeight: '700',
+    color: colors.loginHeroTitle,
+    letterSpacing: fp(-0.5),
   },
-  body: {
+  orangePanel: {
     flex: 1,
-    justifyContent: 'flex-start',
+    backgroundColor: colors.loginPanel,
+    borderTopLeftRadius: wp(32),
+    borderTopRightRadius: wp(32),
+    marginTop: hp(-12),
+    paddingHorizontal: wp(20),
+    paddingTop: hp(24),
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: hp(-2) },
+    shadowOpacity: 0.12,
+    shadowRadius: wp(8),
+    elevation: 8,
   },
-  otpBox: {
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  panelTitle: {
+    fontFamily: fonts.bold,
+    fontSize: fp(22),
+    color: colors.white,
   },
-  otpInput: {
-    fontFamily: fonts.semiBold,
-    fontSize: 20,
+  panelSubtitle: {
+    marginTop: hp(8),
+    fontFamily: fonts.regular,
+    fontSize: fp(14),
+    color: colors.white,
+    opacity: 0.95,
+    lineHeight: fp(20),
+  },
+  timer: {
+    marginTop: hp(20),
     textAlign: 'center',
-    color: colors.textPrimary,
-    letterSpacing: 6,
+    fontFamily: fonts.bold,
+    fontSize: fp(22),
+    color: colors.white,
+    letterSpacing: 2,
+  },
+  otpWrap: {
+    marginTop: hp(20),
   },
   error: {
-    color: colors.danger,
-    marginTop: 12,
+    marginTop: hp(12),
+    textAlign: 'center',
+    color: colors.errorOnDarkPanel,
     fontFamily: fonts.medium,
-    textAlign: 'center',
+    fontSize: fp(13),
   },
-  resend: {
-    marginTop: 18,
-    textAlign: 'center',
-    color: colors.primary,
-    fontFamily: fonts.medium,
+  verifyBtn: {
+    marginTop: hp(22),
+    backgroundColor: colors.loginOtpYellow,
+    borderRadius: wp(10),
+    paddingVertical: hp(11),
+    alignItems: 'center',
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: hp(2) },
+    shadowOpacity: 0.15,
+    shadowRadius: wp(4),
+    elevation: 4,
   },
-  note: {
-    marginTop: 18,
+  verifyBtnDisabled: {
+    opacity: 0.55,
+  },
+  verifyBtnPressed: {
+    opacity: 0.92,
+  },
+  verifyBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: fp(15),
+    color: colors.textPrimary,
+  },
+  resendRow: {
+    marginTop: hp(18),
     textAlign: 'center',
-    fontSize: 12,
-    color: colors.textSecondary,
     fontFamily: fonts.regular,
+    fontSize: fp(14),
+    color: colors.white,
+  },
+  resendLink: {
+    color: colors.loginTermsHighlight,
+    fontFamily: fonts.semiBold,
+  },
+  changeBtn: {
+    marginTop: hp(20),
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.white,
+    borderRadius: wp(10),
+    paddingVertical: hp(11),
+    paddingHorizontal: wp(8),
+    backgroundColor: 'transparent',
+  },
+  changeBtnPressed: {
+    backgroundColor: colors.overlayWhite12,
+  },
+  changeIconSlot: {
+    width: wp(40),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  changeBtnText: {
+    flex: 1,
+    fontFamily: fonts.regular,
+    fontSize: fp(14),
+    color: colors.white,
+    textAlign: 'center',
   },
 });
 
 export default OtpVerificationScreen;
-

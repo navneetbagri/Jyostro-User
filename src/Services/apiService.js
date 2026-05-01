@@ -1,12 +1,34 @@
 import axios from 'axios';
 import { API_BASE_URL, API_TIMEOUT_MS } from '../constants';
 
+let authToken = '';
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: API_TIMEOUT_MS,
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+export const setApiAuthToken = token => {
+  authToken = token ? String(token) : '';
+};
+
+export const clearApiAuthToken = () => {
+  authToken = '';
+};
+
+apiClient.interceptors.request.use(config => {
+  const nextConfig = { ...config };
+  const headers = { ...(nextConfig.headers || {}) };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  } else if (headers.Authorization) {
+    delete headers.Authorization;
+  }
+  nextConfig.headers = headers;
+  return nextConfig;
 });
 
 const handleApiError = error => {
@@ -96,6 +118,9 @@ export const putRequest = (endpoint, data, options = {}) =>
  */
 export const deleteRequest = (endpoint, options = {}) =>
   apiRequest('DELETE', endpoint, options);
+
+export const withPathParam = (endpoint, key, value) =>
+  endpoint.replace(`{{${key}}}`, encodeURIComponent(String(value)));
 
 /**
  * Fetches posts list as sample endpoint.

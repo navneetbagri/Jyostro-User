@@ -1,5 +1,6 @@
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,8 +11,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import CustomButton from '../../../components/CustomButton';
 import { SCREEN_NAMES } from '../../../constants';
+import endpoint from '../../../constants/endpoint';
 import { ANUSANDHAN_VENUES } from '../../../data/venues';
-import { getPoojaById } from '../../../data/poojaServices';
+import { getRequest } from '../../../Services/apiService';
 import colors from '../../../theme/colors';
 import fonts from '../../../theme/fonts';
 import { bookingTheme } from '../../../theme/bookingTheme';
@@ -19,10 +21,47 @@ import { hp, wp, fp } from '../../../Utils/responsive';
 
 const AnusandhanLocationScreen = ({ route, navigation }) => {
   const serviceId = route.params?.serviceId;
+  const serviceData = route.params?.serviceData;
   const insets = useSafeAreaInsets();
 
-  const service = useMemo(() => getPoojaById(serviceId), [serviceId]);
+  const [service, setService] = useState(serviceData || null);
+  const [loadingService, setLoadingService] = useState(!serviceData);
   const [selectedVenueId, setSelectedVenueId] = useState(ANUSANDHAN_VENUES[0]?.id);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadService = async () => {
+      if (serviceData) {
+        setService(serviceData);
+        setLoadingService(false);
+        return;
+      }
+      if (!serviceId) {
+        setService(null);
+        setLoadingService(false);
+        return;
+      }
+      setLoadingService(true);
+      try {
+        const response = await getRequest(`${endpoint.GET_POOJA_DETAILS}${serviceId}`);
+        if (mounted) {
+          setService(response?.data?.service || null);
+        }
+      } catch {
+        if (mounted) {
+          setService(null);
+        }
+      } finally {
+        if (mounted) {
+          setLoadingService(false);
+        }
+      }
+    };
+    loadService();
+    return () => {
+      mounted = false;
+    };
+  }, [serviceData, serviceId]);
 
   const selectedVenue = useMemo(
     () => ANUSANDHAN_VENUES.find(v => v.id === selectedVenueId),
@@ -35,12 +74,23 @@ const AnusandhanLocationScreen = ({ route, navigation }) => {
     }
     navigation.navigate(SCREEN_NAMES.scheduleBooking, {
       serviceId: service.id,
+      serviceData: service,
       flow: 'anusandhan',
       venueId: selectedVenueId,
     });
   }, [navigation, service, selectedVenueId]);
 
   const footerPad = Math.max(insets.bottom, hp(12));
+
+  if (loadingService) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!service) {
     return (
@@ -101,14 +151,16 @@ const ServiceSummaryCard = memo(({ service }) => (
       <Text style={styles.summaryIcon}>📖</Text>
     </View>
     <View style={styles.summaryText}>
-      <Text style={styles.summaryTitle}>{service.title}</Text>
+      <Text style={styles.summaryTitle}>{service.name || service.title}</Text>
       <Text style={styles.summarySub}>Traditional Vedic Ritual</Text>
       <View style={styles.summaryRow}>
         <Text style={styles.summaryPrice}>
-          ₹{service.salePrice.toLocaleString('en-IN')}
+          ₹{Number(service.base_price ?? service.salePrice ?? 0).toLocaleString('en-IN')}
         </Text>
         <View style={styles.summaryDivider} />
-        <Text style={styles.summaryMeta}>Approx. {service.duration}</Text>
+        <Text style={styles.summaryMeta}>
+          Approx. {service.duration_label || service.duration || '-'}
+        </Text>
       </View>
     </View>
   </View>
@@ -393,6 +445,11 @@ const styles = StyleSheet.create({
     marginTop: hp(40),
     fontFamily: fonts.medium,
     color: bookingTheme.muted,
+  },
+  loadingWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
 
